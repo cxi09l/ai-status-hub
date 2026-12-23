@@ -153,6 +153,31 @@ class MonitorParserTests(unittest.TestCase):
         self.assertEqual(result.level, "critical")
         self.assertEqual(result.latest_incident_link, "https://example.com/inc-1")
 
+    def test_statuspage_resolution_timestamp_without_status(self) -> None:
+        link = "https://example.com/inc-1"
+        resolved = "2026-06-19T00:45:00Z"
+        cases = (
+            ("resolved", {"resolved_at": resolved}, [], "none", "ok", None),
+            ("component outage", {"resolved_at": resolved}, [{"status": "major_outage"}], "none", "critical", None),
+            ("provider outage", {"resolved_at": resolved}, [], "major", "critical", None),
+            ("explicit resolved", {"status": "resolved"}, [], "none", "ok", None),
+            ("active", {"status": "investigating"}, [], "none", "critical", link),
+            ("active with timestamp", {"status": "investigating", "resolved_at": resolved}, [], "none", "critical", link),
+            ("invalid timestamp", {"resolved_at": "not a timestamp"}, [], "none", "critical", link),
+            ("no timezone", {"resolved_at": "2026-06-19T00:45:00"}, [], "none", "critical", link),
+        )
+        for name, details, components, indicator, level, expected_link in cases:
+            with self.subTest(name=name):
+                payload = {
+                    "status": {"indicator": indicator},
+                    "components": components,
+                    "incidents": [{"id": "inc-1", "impact": "major", "shortlink": link, **details}],
+                }
+                result = parse_statuspage_service(json.dumps(payload).encode(), service("Synthetic"), SAMPLE_TIME)
+                self.assertEqual(result.level, level)
+                self.assertEqual(len(result.active_incidents), int(expected_link is not None))
+                self.assertEqual(result.latest_incident_link, expected_link)
+
     def test_gemini_filter_only_keeps_gemini_incidents(self) -> None:
         payload = [
             {
