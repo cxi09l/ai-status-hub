@@ -240,6 +240,8 @@ def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: dat
         inc_status = str(inc.get("status") or "").lower()
         if inc_status in {"resolved", "closed", "complete", "completed"}:
             continue
+        if not inc_status.strip() and parse_datetime(inc.get("resolved_at")) is not None:
+            continue
         incidents.append(
             {
                 "id": inc.get("id"),
